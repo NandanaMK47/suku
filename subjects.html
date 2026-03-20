@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>StudySync — Subjects</title>
+  <link rel="stylesheet" href="/css/main.css">
+</head>
+<body>
+  <div id="sidebarMount"></div>
+  <div class="app-layout">
+    <div class="main-content">
+
+      <div class="flex items-center justify-between flex-wrap gap-3 mb-6" style="margin-top:8px;">
+        <div>
+          <h1>Subjects</h1>
+          <p class="text-muted">Manage your subjects, syllabi, and progress</p>
+        </div>
+        <button class="btn btn-primary btn-sm" id="addSubjectBtn">+ Add Subject</button>
+      </div>
+
+      <div id="topAlert"></div>
+
+      <!-- Overview Stats -->
+      <div class="stats-grid" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr));margin-bottom:24px;">
+        <div class="stat-card">
+          <div class="stat-value" id="sTotal">—</div>
+          <div class="stat-label">Subjects</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-value" style="color:var(--emerald);" id="sTopicsDone">—</div>
+          <div class="stat-label">Topics Completed</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-value" style="color:var(--accent-bright);" id="sHours">—</div>
+          <div class="stat-label">Total Hours</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-value" style="color:var(--violet);" id="sAvgPct">—</div>
+          <div class="stat-label">Avg Progress</div>
+        </div>
+      </div>
+
+      <!-- Subjects Grid -->
+      <div class="grid-2" id="subjectsGrid" style="align-items:start;">
+        <div class="empty-state" style="grid-column:1/-1;">
+          <div class="empty-icon">📚</div>
+          <h3>No subjects added yet</h3>
+          <p>Add your first subject to start tracking your syllabus</p>
+          <button class="btn btn-primary btn-sm" style="margin-top:16px;" onclick="document.getElementById('addSubjectBtn').click()">+ Add First Subject</button>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ── ADD SUBJECT MODAL ── -->
+  <div class="modal-overlay" id="subjectModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 class="modal-title">Add New Subject</h2>
+        <button class="modal-close" id="closeSubjectModal">✕</button>
+      </div>
+      <div id="subjectModalAlert"></div>
+
+      <div class="form-group">
+        <label>Subject Name *</label>
+        <input type="text" id="sName" placeholder="e.g. Mathematics, Organic Chemistry...">
+      </div>
+
+      <div class="form-group">
+        <label>Color</label>
+        <div class="color-grid" id="colorGrid"></div>
+      </div>
+
+      <div class="form-group">
+        <label>Syllabus Topics <span style="font-weight:400;text-transform:none;letter-spacing:0;">(comma-separated)</span></label>
+        <textarea id="sTopics" rows="3" placeholder="Chapter 1: Intro, Chapter 2: Basics, Chapter 3: Advanced..."></textarea>
+        <div style="font-size:11px;color:var(--text-muted);margin-top:6px;">Each item separated by comma becomes a checkable topic</div>
+      </div>
+
+      <div class="form-group">
+        <label>Syllabus PDF <span style="font-weight:400;text-transform:none;letter-spacing:0;">(optional, max 10MB)</span></label>
+        <input type="file" id="sFile" accept=".pdf" style="color:var(--text-secondary);padding:10px 12px;cursor:pointer;">
+      </div>
+
+      <div class="flex gap-3 justify-end">
+        <button class="btn btn-secondary" id="cancelSubjectModal">Cancel</button>
+        <button class="btn btn-primary" id="saveSubjectBtn">Add Subject</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── TOPICS MODAL ── -->
+  <div class="modal-overlay" id="topicsModal">
+    <div class="modal" style="max-width:480px;">
+      <div class="modal-header">
+        <h2 class="modal-title" id="topicsTitle">Syllabus</h2>
+        <button class="modal-close" id="closeTopicsModal">✕</button>
+      </div>
+
+      <div id="topicsProgress" style="margin-bottom:20px;"></div>
+
+      <div id="topicsList" style="max-height:50vh;overflow-y:auto;scrollbar-width:thin;"></div>
+
+      <div style="margin-top:20px;padding-top:16px;border-top:1px solid var(--border);">
+        <div style="font-size:12px;color:var(--text-muted);">Click any topic to toggle its completion status</div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/js/api.js"></script>
+  <script src="/js/sidebar.js"></script>
+  <script>
+    if (!requireAuth()) throw '';
+    document.getElementById('sidebarMount').innerHTML = renderSidebar();
+    initSidebar('subjects');
+
+    const COLORS = ['#6366f1','#8b5cf6','#ec4899','#ef4444','#f59e0b','#10b981','#06b6d4','#3b82f6','#84cc16','#f97316','#a855f7','#14b8a6'];
+    let selectedColor = COLORS[0];
+    let subjects = [];
+    let activeSubjectId = null;
+
+    // Color grid
+    const colorGrid = document.getElementById('colorGrid');
+    colorGrid.innerHTML = COLORS.map(c => `
+      <div class="color-swatch${c===selectedColor?' selected':''}" style="background:${c};" data-color="${c}"></div>
+    `).join('');
+
+    colorGrid.addEventListener('click', e => {
+      const sw = e.target.closest('.color-swatch');
+      if (!sw) return;
+      selectedColor = sw.dataset.color;
+      document.querySelectorAll('.color-swatch').forEach(s => s.classList.toggle('selected', s.dataset.color === selectedColor));
+    });
+
+    async function loadSubjects() {
+      try {
+        const { subjects: s } = await API.subjects.getAll();
+        subjects = s;
+        renderSubjects();
+        updateOverviewStats();
+      } catch (err) {
+        showAlert(document.getElementById('topAlert'), err.message);
+      }
+    }
+
+    function updateOverviewStats() {
+      const totalTopicsDone = subjects.reduce((sum, s) => sum + s.syllabus.filter(t=>t.completed).length, 0);
+      const totalHours      = subjects.reduce((sum, s) => sum + (s.totalHoursSpent||0), 0);
+      const avgPct          = subjects.length ? Math.round(subjects.reduce((sum, s) => {
+        const done = s.syllabus.filter(t=>t.completed).length;
+        const total = s.syllabus.length;
+        return sum + (total > 0 ? done/total*100 : 0);
+      }, 0) / subjects.length) : 0;
+
+      document.getElementById('sTotal').textContent     = subjects.length;
+      document.getElementById('sTopicsDone').textContent = totalTopicsDone;
+      document.getElementById('sHours').textContent     = totalHours.toFixed(1) + 'h';
+      document.getElementById('sAvgPct').textContent    = avgPct + '%';
+    }
+
+    function renderSubjects() {
+      const grid = document.getElementById('subjectsGrid');
+      if (!subjects.length) {
+        grid.innerHTML = `
+          <div class="empty-state" style="grid-column:1/-1;">
+            <div class="empty-icon">📚</div>
+            <h3>No subjects added</h3>
+            <p>Add your first subject to begin tracking your syllabus</p>
+            <button class="btn btn-primary btn-sm" style="margin-top:16px;" onclick="document.getElementById('addSubjectBtn').click()">+ Add First Subject</button>
+          </div>`;
+        return;
+      }
+
+      grid.innerHTML = subjects.map(s => {
+        const done  = s.syllabus.filter(t => t.completed).length;
+        const total = s.syllabus.length;
+        const pct   = total > 0 ? Math.round(done / total * 100) : 0;
+        return `
+          <div class="card" style="border-left:3px solid ${s.color};">
+            <div class="card-header">
+              <div class="card-title">
+                <div style="width:14px;height:14px;border-radius:4px;background:${s.color};flex-shrink:0;"></div>
+                ${s.name}
+              </div>
+              <div class="flex gap-2">
+                ${total > 0 ? `<button class="btn btn-secondary btn-xs" onclick="openTopics('${s._id}')">📋 Syllabus</button>` : ''}
+                <button class="btn-icon" onclick="deleteSubject('${s._id}')" title="Delete subject">🗑️</button>
+              </div>
+            </div>
+
+            <!-- Progress -->
+            ${total > 0 ? `
+            <div style="margin-bottom:16px;">
+              <div class="flex items-center justify-between mb-2">
+                <span style="font-size:12px;color:var(--text-secondary);">Syllabus Progress</span>
+                <span style="font-size:14px;font-weight:700;color:${s.color};">${pct}%</span>
+              </div>
+              <div class="progress-bar">
+                <div class="progress-fill" style="width:${pct}%;background:${s.color};"></div>
+              </div>
+              <div style="font-size:11px;color:var(--text-muted);margin-top:5px;">${done} of ${total} topics completed</div>
+            </div>` : `
+            <div style="font-size:13px;color:var(--text-muted);margin-bottom:16px;">No syllabus topics added</div>`}
+
+            <!-- Stats Row -->
+            <div style="display:flex;align-items:center;justify-content:space-between;padding-top:14px;border-top:1px solid rgba(255,255,255,0.05);font-size:13px;color:var(--text-secondary);">
+              <span>⏱ ${(s.totalHoursSpent||0).toFixed(1)}h studied</span>
+              ${s.syllabusFileName ? `
+                <a href="/uploads/${s.syllabusFile?.split(/[\\/]/).pop()}" target="_blank" 
+                   style="color:var(--accent-bright);text-decoration:none;font-size:12px;display:flex;align-items:center;gap:4px;">
+                  📄 View PDF
+                </a>` : '<span style="font-size:12px;">No PDF</span>'}
+            </div>
+
+            ${total > 0 ? `
+            <!-- Quick topic preview -->
+            <div style="margin-top:14px;padding-top:14px;border-top:1px solid rgba(255,255,255,0.05);">
+              <div style="font-size:11px;color:var(--text-muted);margin-bottom:8px;font-weight:600;letter-spacing:0.5px;text-transform:uppercase;">Recent Topics</div>
+              ${s.syllabus.slice(0,3).map(t => `
+                <div class="flex items-center gap-2" style="margin-bottom:6px;cursor:pointer;" onclick="toggleTopicDirect('${s._id}','${t._id}')">
+                  <div style="width:16px;height:16px;border-radius:4px;border:1.5px solid ${t.completed?s.color:'var(--border-bright)'};background:${t.completed?s.color:'transparent'};display:flex;align-items:center;justify-content:center;flex-shrink:0;transition:all 0.2s;">
+                    ${t.completed ? '<span style="color:white;font-size:10px;font-weight:800;">✓</span>' : ''}
+                  </div>
+                  <span style="font-size:13px;${t.completed?'text-decoration:line-through;color:var(--text-muted);':''}">${t.topic}</span>
+                </div>`).join('')}
+              ${total > 3 ? `<div style="font-size:12px;color:var(--accent-bright);cursor:pointer;margin-top:6px;" onclick="openTopics('${s._id}')">View all ${total} topics →</div>` : ''}
+            </div>` : ''}
+          </div>`;
+      }).join('');
+    }
+
+    async function toggleTopicDirect(subjectId, topicId) {
+      try {
+        const { subject } = await API.subjects.toggleTopic(subjectId, topicId);
+        subjects = subjects.map(s => s._id === subjectId ? subject : s);
+        renderSubjects();
+        updateOverviewStats();
+        if (activeSubjectId === subjectId) openTopics(subjectId);
+      } catch (err) {
+        showAlert(document.getElementById('topAlert'), err.message);
+      }
+    }
+
+    function openTopics(subjectId) {
+      activeSubjectId = subjectId;
+      const subject = subjects.find(s => s._id === subjectId);
+      if (!subject) return;
+
+      const done  = subject.syllabus.filter(t => t.completed).length;
+      const total = subject.syllabus.length;
+      const pct   = total > 0 ? Math.round(done/total*100) : 0;
+
+      document.getElementById('topicsTitle').textContent = subject.name + ' — Syllabus';
+      document.getElementById('topicsProgress').innerHTML = `
+        <div class="flex items-center justify-between mb-2">
+          <span style="font-size:13px;color:var(--text-secondary);">${done}/${total} topics · ${pct}%</span>
+          <span style="font-size:13px;font-weight:700;color:${subject.color};">${pct}%</span>
+        </div>
+        <div class="progress-bar"><div class="progress-fill" style="width:${pct}%;background:${subject.color};"></div></div>`;
+
+      const list = document.getElementById('topicsList');
+      if (!subject.syllabus.length) {
+        list.innerHTML = `<div class="empty-state" style="padding:32px 16px;"><div class="empty-icon">📝</div><h3>No topics added</h3></div>`;
+      } else {
+        list.innerHTML = subject.syllabus.map(t => `
+          <div class="task-item" onclick="toggleTopicDirect('${subjectId}','${t._id}')" style="cursor:pointer;">
+            <div class="task-check${t.completed?' checked':''}"></div>
+            <div class="task-info">
+              <div class="task-title" style="${t.completed?'text-decoration:line-through;color:var(--text-muted);':''}">${t.topic}</div>
+              ${t.completedAt ? `<div class="task-meta">Completed ${formatDate(t.completedAt)}</div>` : ''}
+            </div>
+            ${t.completed ? '<span style="font-size:18px;">✅</span>' : ''}
+          </div>`).join('');
+      }
+
+      document.getElementById('topicsModal').classList.add('open');
+    }
+
+    async function deleteSubject(id) {
+      if (!confirm('Delete this subject? All its data will be removed.')) return;
+      try {
+        await API.subjects.delete(id);
+        await loadSubjects();
+        showAlert(document.getElementById('topAlert'), 'Subject deleted.', 'info');
+      } catch (err) {
+        showAlert(document.getElementById('topAlert'), err.message);
+      }
+    }
+
+    // Modal controls
+    document.getElementById('addSubjectBtn').addEventListener('click', () => {
+      document.getElementById('sName').value  = '';
+      document.getElementById('sTopics').value = '';
+      document.getElementById('sFile').value  = '';
+      document.getElementById('subjectModalAlert').innerHTML = '';
+      document.getElementById('subjectModal').classList.add('open');
+      setTimeout(() => document.getElementById('sName').focus(), 100);
+    });
+
+    document.getElementById('closeSubjectModal').addEventListener('click', () => document.getElementById('subjectModal').classList.remove('open'));
+    document.getElementById('cancelSubjectModal').addEventListener('click', () => document.getElementById('subjectModal').classList.remove('open'));
+    document.getElementById('closeTopicsModal').addEventListener('click', () => {
+      document.getElementById('topicsModal').classList.remove('open');
+      activeSubjectId = null;
+    });
+
+    document.getElementById('subjectModal').addEventListener('click', e => {
+      if (e.target.id === 'subjectModal') document.getElementById('subjectModal').classList.remove('open');
+    });
+
+    document.getElementById('saveSubjectBtn').addEventListener('click', async () => {
+      const btn     = document.getElementById('saveSubjectBtn');
+      const alertEl = document.getElementById('subjectModalAlert');
+      const name    = document.getElementById('sName').value.trim();
+      if (!name) return showAlert(alertEl, 'Subject name is required');
+
+      const fd = new FormData();
+      fd.append('name', name);
+      fd.append('color', selectedColor);
+
+      const topicsText = document.getElementById('sTopics').value.trim();
+      if (topicsText) {
+        const topics = topicsText.split(',').map(t => t.trim()).filter(Boolean);
+        fd.append('syllabusTopics', JSON.stringify(topics));
+      }
+
+      const file = document.getElementById('sFile').files[0];
+      if (file) fd.append('syllabusFile', file);
+
+      setLoading(btn, true);
+      try {
+        await API.subjects.create(fd);
+        document.getElementById('subjectModal').classList.remove('open');
+        await loadSubjects();
+        showAlert(document.getElementById('topAlert'), '📚 Subject added successfully!', 'success');
+      } catch (err) {
+        showAlert(alertEl, err.message);
+      }
+      setLoading(btn, false);
+    });
+
+    loadSubjects();
+  </script>
+</body>
+</html>

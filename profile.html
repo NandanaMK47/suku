@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>StudySync — Profile</title>
+  <link rel="stylesheet" href="/css/main.css">
+</head>
+<body>
+  <div id="sidebarMount"></div>
+  <div class="app-layout">
+    <div class="main-content">
+
+      <div class="page-header" style="margin-top:8px;">
+        <h1>My Profile</h1>
+        <p>Manage your account details and study preferences</p>
+      </div>
+
+      <div class="grid-2" style="gap:24px;align-items:start;">
+
+        <!-- Left Column -->
+        <div style="display:flex;flex-direction:column;gap:20px;">
+
+          <!-- Account Info Card -->
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">👤 Account Info</div>
+            </div>
+
+            <!-- Avatar Section -->
+            <div style="text-align:center;padding:8px 0 28px;border-bottom:1px solid rgba(255,255,255,0.05);margin-bottom:24px;">
+              <div id="avatarBig" style="width:80px;height:80px;border-radius:20px;background:var(--gradient);display:flex;align-items:center;justify-content:center;font-size:32px;font-weight:700;color:white;margin:0 auto 14px;box-shadow:0 8px 24px rgba(99,102,241,0.3);"></div>
+              <div id="displayName" style="font-size:20px;font-weight:700;font-family:'Playfair Display',serif;"></div>
+              <div id="displayEmail" style="color:var(--text-secondary);font-size:14px;margin-top:4px;"></div>
+              <div style="margin-top:10px;">
+                <span class="badge badge-completed">✓ Verified Account</span>
+              </div>
+            </div>
+
+            <div id="profileAlert"></div>
+
+            <div class="form-group">
+              <label>Full Name</label>
+              <input type="text" id="nameInput" readonly>
+            </div>
+
+            <div class="form-group">
+              <label>Email Address</label>
+              <input type="email" id="emailInput" readonly>
+            </div>
+
+            <div class="form-group">
+              <label>Course / Program</label>
+              <input type="text" id="courseInput" placeholder="e.g. Computer Science, Medicine, Law...">
+            </div>
+
+            <div class="form-group">
+              <label>Preferred Study Time</label>
+              <select id="studyTimeSelect">
+                <option value="morning">🌅 Morning (7 AM – 12 PM)</option>
+                <option value="afternoon">☀️ Afternoon (1 PM – 5 PM)</option>
+                <option value="evening">🌆 Evening (6 PM – 10 PM)</option>
+                <option value="night">🌙 Night (9 PM – 1 AM)</option>
+              </select>
+            </div>
+
+            <button class="btn btn-primary w-full" id="saveProfileBtn">💾 Save Changes</button>
+          </div>
+
+          <!-- Stats Card -->
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">📊 Your Statistics</div>
+            </div>
+            <div>
+              <div class="info-row">
+                <span class="info-row-label">📚 Subjects</span>
+                <span class="info-row-value" id="statSubjects">—</span>
+              </div>
+              <div class="info-row">
+                <span class="info-row-label">📋 Total Tasks</span>
+                <span class="info-row-value" id="statTotal">—</span>
+              </div>
+              <div class="info-row">
+                <span class="info-row-label">✅ Completed Tasks</span>
+                <span class="info-row-value" id="statCompleted">—</span>
+              </div>
+              <div class="info-row">
+                <span class="info-row-label">⏱ Total Hours Studied</span>
+                <span class="info-row-value" id="statHours">—</span>
+              </div>
+              <div class="info-row">
+                <span class="info-row-label">📅 Member Since</span>
+                <span class="info-row-value" id="statMember">—</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right Column -->
+        <div style="display:flex;flex-direction:column;gap:20px;">
+
+          <!-- Change Password -->
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">🔐 Change Password</div>
+            </div>
+
+            <div id="passwordAlert"></div>
+
+            <div class="form-group">
+              <label>Current Password</label>
+              <div class="password-wrapper">
+                <input type="password" id="currentPw" placeholder="Your current password">
+                <button class="password-toggle" id="t1" type="button">👁</button>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label>New Password</label>
+              <div class="password-wrapper">
+                <input type="password" id="newPw" placeholder="New strong password">
+                <button class="password-toggle" id="t2" type="button">👁</button>
+              </div>
+              <div class="password-strength" id="strengthBars">
+                <div class="strength-bar"></div>
+                <div class="strength-bar"></div>
+                <div class="strength-bar"></div>
+                <div class="strength-bar"></div>
+              </div>
+              <div class="strength-label" id="strengthLabel"></div>
+            </div>
+
+            <div class="form-group">
+              <label>Confirm New Password</label>
+              <div class="password-wrapper">
+                <input type="password" id="confirmPw" placeholder="Confirm new password">
+                <button class="password-toggle" id="t3" type="button">👁</button>
+              </div>
+            </div>
+
+            <button class="btn btn-primary w-full" id="changePwBtn">🔑 Update Password</button>
+          </div>
+
+          <!-- Study Tips Card -->
+          <div class="card card-gradient">
+            <div class="card-header">
+              <div class="card-title">💡 Study Time Guide</div>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:12px;">
+              <div style="padding:14px;background:rgba(255,255,255,0.03);border-radius:var(--radius-sm);border-left:3px solid var(--accent);">
+                <div style="font-weight:600;font-size:13px;margin-bottom:4px;">🌅 Morning (7–12)</div>
+                <div style="font-size:12px;color:var(--text-secondary);">Best for complex problem-solving and new concepts. Your brain is fresh.</div>
+              </div>
+              <div style="padding:14px;background:rgba(255,255,255,0.03);border-radius:var(--radius-sm);border-left:3px solid var(--amber);">
+                <div style="font-weight:600;font-size:13px;margin-bottom:4px;">☀️ Afternoon (1–5)</div>
+                <div style="font-size:12px;color:var(--text-secondary);">Good for reviewing material and practice problems after a short break.</div>
+              </div>
+              <div style="padding:14px;background:rgba(255,255,255,0.03);border-radius:var(--radius-sm);border-left:3px solid var(--violet);">
+                <div style="font-weight:600;font-size:13px;margin-bottom:4px;">🌆 Evening (6–10)</div>
+                <div style="font-size:12px;color:var(--text-secondary);">Ideal for consolidating memory. Re-read notes and do light revision.</div>
+              </div>
+              <div style="padding:14px;background:rgba(255,255,255,0.03);border-radius:var(--radius-sm);border-left:3px solid var(--sky);">
+                <div style="font-weight:600;font-size:13px;margin-bottom:4px;">🌙 Night (9–1)</div>
+                <div style="font-size:12px;color:var(--text-secondary);">Great for writing and reading. Keep a regular sleep schedule.</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Danger Zone -->
+          <div class="card" style="border-color:rgba(239,68,68,0.2);">
+            <div class="card-header">
+              <div class="card-title" style="color:var(--rose);">⚠️ Account Actions</div>
+            </div>
+            <p style="font-size:13px;color:var(--text-secondary);margin-bottom:16px;">These actions affect your account. Proceed with caution.</p>
+            <button class="btn btn-danger w-full" onclick="if(confirm('Are you sure you want to log out?'))logout();">🚪 Sign Out of All Devices</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/js/api.js"></script>
+  <script src="/js/sidebar.js"></script>
+  <script>
+    if (!requireAuth()) throw '';
+    document.getElementById('sidebarMount').innerHTML = renderSidebar();
+    initSidebar('profile');
+
+    initPasswordToggle('currentPw', 't1');
+    initPasswordToggle('newPw', 't2');
+    initPasswordToggle('confirmPw', 't3');
+
+    document.getElementById('newPw').addEventListener('input', function() {
+      updateStrengthBar(this.value, document.getElementById('strengthBars'), document.getElementById('strengthLabel'));
+    });
+
+    async function loadProfile() {
+      try {
+        const { user } = await API.auth.getProfile();
+
+        // Update sidebar user info
+        document.querySelectorAll('.user-chip-name').forEach(el => el.textContent = user.name);
+        document.querySelectorAll('.user-chip-email').forEach(el => el.textContent = user.email);
+        document.querySelectorAll('.avatar').forEach(el => el.textContent = user.name.charAt(0).toUpperCase());
+
+        document.getElementById('avatarBig').textContent   = user.name.charAt(0).toUpperCase();
+        document.getElementById('displayName').textContent = user.name;
+        document.getElementById('displayEmail').textContent = user.email;
+        document.getElementById('nameInput').value  = user.name;
+        document.getElementById('emailInput').value = user.email;
+        document.getElementById('courseInput').value = user.profile?.course || '';
+        document.getElementById('studyTimeSelect').value = user.profile?.preferredStudyTime || 'morning';
+        document.getElementById('statMember').textContent = formatDate(user.createdAt);
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
+    async function loadStats() {
+      try {
+        const data = await API.tasks.getDashboard();
+        document.getElementById('statSubjects').textContent  = data.subjects.length;
+        document.getElementById('statTotal').textContent     = data.stats.total;
+        document.getElementById('statCompleted').textContent = data.stats.completed;
+        const hrs = data.subjects.reduce((s, sub) => s + (sub.totalHoursSpent || 0), 0);
+        document.getElementById('statHours').textContent     = hrs.toFixed(1) + 'h';
+      } catch (err) {}
+    }
+
+    document.getElementById('saveProfileBtn').addEventListener('click', async () => {
+      const btn = document.getElementById('saveProfileBtn');
+      const alertEl = document.getElementById('profileAlert');
+      setLoading(btn, true);
+      try {
+        const course = document.getElementById('courseInput').value.trim();
+        const preferredStudyTime = document.getElementById('studyTimeSelect').value;
+        await API.auth.updateProfile({ course, preferredStudyTime });
+        const u = API.getUser();
+        if (u) { u.profile = { ...u.profile, course, preferredStudyTime }; localStorage.setItem('ss_user', JSON.stringify(u)); }
+        showAlert(alertEl, 'Profile saved successfully!', 'success');
+      } catch (err) {
+        showAlert(alertEl, err.message);
+      }
+      setLoading(btn, false);
+    });
+
+    document.getElementById('changePwBtn').addEventListener('click', async () => {
+      const btn = document.getElementById('changePwBtn');
+      const alertEl = document.getElementById('passwordAlert');
+      const currentPassword = document.getElementById('currentPw').value;
+      const newPassword     = document.getElementById('newPw').value;
+      const confirmPassword = document.getElementById('confirmPw').value;
+
+      if (!currentPassword || !newPassword || !confirmPassword) return showAlert(alertEl, 'Please fill in all fields');
+      if (newPassword !== confirmPassword) return showAlert(alertEl, 'New passwords do not match');
+      if (checkPasswordStrength(newPassword) < 4) return showAlert(alertEl, 'New password is too weak');
+
+      setLoading(btn, true);
+      try {
+        const data = await API.auth.changePassword({ currentPassword, newPassword });
+        showAlert(alertEl, data.message, 'success');
+        document.getElementById('currentPw').value = '';
+        document.getElementById('newPw').value     = '';
+        document.getElementById('confirmPw').value = '';
+      } catch (err) {
+        showAlert(alertEl, err.message);
+      }
+      setLoading(btn, false);
+    });
+
+    loadProfile();
+    loadStats();
+  </script>
+</body>
+</html>

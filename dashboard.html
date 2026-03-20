@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>StudySync — Dashboard</title>
+  <link rel="stylesheet" href="/css/main.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+  <div id="sidebarMount"></div>
+
+  <div class="app-layout">
+    <div class="main-content">
+
+      <!-- Page Header -->
+      <div class="flex items-center justify-between flex-wrap gap-3 mb-6" style="margin-top:8px;" id="pageHeaderRow">
+        <div>
+          <h1 id="greeting" style="font-size:28px;">Good morning! 👋</h1>
+          <p class="text-muted" id="greetingSub" style="margin-top:4px;">Here's your study overview for today.</p>
+        </div>
+        <button class="btn btn-primary btn-sm" id="generateBtn">⚡ Generate Smart Schedule</button>
+      </div>
+
+      <div id="topAlert"></div>
+
+      <!-- Stats Row -->
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-icon-wrap indigo">📋</div>
+          <div class="stat-value" id="sTotal">—</div>
+          <div class="stat-label">Total Tasks</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon-wrap amber">⏳</div>
+          <div class="stat-value" id="sPending">—</div>
+          <div class="stat-label">Pending</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon-wrap emerald">✅</div>
+          <div class="stat-value" id="sCompleted">—</div>
+          <div class="stat-label">Completed</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon-wrap rose">🔥</div>
+          <div class="stat-value" id="sOverdue">—</div>
+          <div class="stat-label">Overdue</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon-wrap violet">⏱</div>
+          <div class="stat-value" id="sHours">—</div>
+          <div class="stat-label">Hours Today</div>
+        </div>
+      </div>
+
+      <!-- Main Grid -->
+      <div class="grid-2" style="gap:20px;align-items:start;">
+
+        <!-- Upcoming Tasks -->
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">📌 Upcoming Tasks</div>
+            <a href="/tasks.html" class="btn btn-secondary btn-sm">View All</a>
+          </div>
+          <div id="upcomingList">
+            <div class="empty-state"><div class="empty-icon">🎯</div><h3>No upcoming tasks</h3><p>Add tasks to start tracking</p></div>
+          </div>
+        </div>
+
+        <!-- Today's Sessions -->
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">📅 Today's Sessions</div>
+            <a href="/schedule.html" class="btn btn-secondary btn-sm">Full Schedule</a>
+          </div>
+          <div id="sessionsList">
+            <div class="empty-state"><div class="empty-icon">📅</div><h3>No sessions today</h3><p>Generate a schedule to get started</p></div>
+          </div>
+        </div>
+
+        <!-- Subjects -->
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">📚 My Subjects</div>
+            <a href="/subjects.html" class="btn btn-secondary btn-sm">Manage</a>
+          </div>
+          <div id="subjectsList">
+            <div class="empty-state"><div class="empty-icon">📖</div><h3>No subjects added</h3><p>Add subjects to track your progress</p></div>
+          </div>
+        </div>
+
+        <!-- 7-Day Hours Chart -->
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">📈 Study Hours (7 Days)</div>
+          </div>
+          <div class="chart-wrapper">
+            <canvas id="hoursChart"></canvas>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Pending Tasks Quick View -->
+      <div class="card mt-6">
+        <div class="card-header">
+          <div class="card-title">⚠️ Pending &amp; Overdue Tasks</div>
+          <a href="/tasks.html" class="btn btn-secondary btn-sm">Manage Tasks</a>
+        </div>
+        <div class="table-wrapper">
+          <table>
+            <thead>
+              <tr>
+                <th>Task</th>
+                <th>Subject</th>
+                <th>Deadline</th>
+                <th>Priority</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="pendingTable">
+              <tr><td colspan="5"><div class="empty-state" style="padding:24px;"><h3>No pending tasks</h3></div></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <script src="/js/api.js"></script>
+  <script src="/js/sidebar.js"></script>
+  <script>
+    if (!requireAuth()) throw '';
+
+    document.getElementById('sidebarMount').innerHTML = renderSidebar();
+    initSidebar('dashboard');
+
+    // Greeting
+    const h = new Date().getHours();
+    const greetingText = h < 5 ? 'Good night' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+    const greetingEmoji = h < 5 ? '🌙' : h < 12 ? '👋' : h < 17 ? '☀️' : '🌆';
+    const user = API.getUser();
+    document.getElementById('greeting').textContent = `${greetingText}, ${user.name.split(' ')[0]}! ${greetingEmoji}`;
+    document.getElementById('greetingSub').textContent =
+      `${new Date().toLocaleDateString('en-US', { weekday:'long', month:'long', day:'numeric' })} — Let's study smart!`;
+
+    // Handle email response redirect
+    const qp = new URLSearchParams(window.location.search);
+    if (qp.get('response')) {
+      const msgs = {
+        completed: '🎉 Session marked as Completed — great work!',
+        partial:   '⚡ Session marked as Partial — keep pushing!',
+        skipped:   '📝 Session marked as Skipped — no worries, reschedule it!'
+      };
+      const types = { completed: 'success', partial: 'warning', skipped: 'error' };
+      const r = qp.get('response');
+      showAlert(document.getElementById('topAlert'), msgs[r] || 'Response recorded.', types[r] || 'info');
+      window.history.replaceState({}, '', '/dashboard.html');
+    }
+
+    let hoursChart = null;
+
+    async function loadDashboard() {
+      try {
+        const data = await API.tasks.getDashboard();
+        const { stats, upcoming, todaySessions, subjects } = data;
+
+        // Stats
+        document.getElementById('sTotal').textContent     = stats.total;
+        document.getElementById('sPending').textContent   = stats.pending;
+        document.getElementById('sCompleted').textContent = stats.completed;
+        document.getElementById('sOverdue').textContent   = stats.overdue;
+        document.getElementById('sHours').textContent     = stats.todayHours + 'h';
+
+        // Pending badge in nav
+        const badge = document.getElementById('pendingBadge');
+        if (badge && stats.pending > 0) { badge.textContent = stats.pending; badge.style.display = 'inline'; }
+
+        // Upcoming tasks
+        const upcomingEl = document.getElementById('upcomingList');
+        if (!upcoming.length) {
+          upcomingEl.innerHTML = `<div class="empty-state"><div class="empty-icon">🎯</div><h3>All clear!</h3><p>No upcoming tasks</p></div>`;
+        } else {
+          upcomingEl.innerHTML = upcoming.map(t => `
+            <div class="task-item">
+              <div class="color-dot" style="background:${t.subjectId?.color || '#6366f1'}"></div>
+              <div class="task-info min-w-0">
+                <div class="task-title">${t.title}</div>
+                <div class="task-meta">${t.subjectId?.name || 'General'} · <span style="color:${getDaysColor(t.deadline)}">${getDaysLeft(t.deadline)}</span></div>
+              </div>
+              <span class="badge badge-${t.priority}">${t.priority}</span>
+            </div>`).join('');
+        }
+
+        // Today's sessions
+        const sessionsEl = document.getElementById('sessionsList');
+        if (!todaySessions.length) {
+          sessionsEl.innerHTML = `<div class="empty-state"><div class="empty-icon">📅</div><h3>No sessions today</h3><p>Click "Generate Smart Schedule"</p></div>`;
+        } else {
+          sessionsEl.innerHTML = `<div class="timeline">` + todaySessions.map(s => {
+            const statusColor = s.userResponse === 'completed' ? 'var(--emerald)' : s.userResponse === 'partial' ? 'var(--amber)' : s.userResponse === 'skipped' ? 'var(--rose)' : 'var(--text-muted)';
+            const statusText  = s.userResponse ? s.userResponse : s.completed ? 'done' : 'upcoming';
+            return `
+              <div class="timeline-item">
+                <div class="timeline-dot">${s.completed ? '✅' : '📖'}</div>
+                <div class="timeline-content">
+                  <div class="timeline-time">${formatTime(s.startTime)} → ${formatTime(s.endTime)} · ${s.duration}min</div>
+                  <div class="timeline-title">${s.taskTitle}</div>
+                  <div class="timeline-sub" style="color:${statusColor};">● ${statusText}</div>
+                </div>
+              </div>`;
+          }).join('') + `</div>`;
+        }
+
+        // Subjects
+        const subjectsEl = document.getElementById('subjectsList');
+        if (!subjects.length) {
+          subjectsEl.innerHTML = `<div class="empty-state"><div class="empty-icon">📖</div><h3>No subjects</h3><p>Add subjects to track progress</p></div>`;
+        } else {
+          subjectsEl.innerHTML = subjects.map(s => {
+            const done  = s.syllabus?.filter(t => t.completed).length || 0;
+            const total = s.syllabus?.length || 0;
+            const pct   = total > 0 ? Math.round(done / total * 100) : 0;
+            return `
+              <div class="task-item" style="flex-direction:column;align-items:stretch;gap:10px;">
+                <div class="flex items-center justify-between">
+                  <div class="flex items-center gap-3">
+                    <div style="width:12px;height:12px;border-radius:3px;background:${s.color};"></div>
+                    <span style="font-weight:600;font-size:14px;">${s.name}</span>
+                  </div>
+                  <span style="font-size:13px;font-weight:700;color:${s.color};">${pct}%</span>
+                </div>
+                <div>
+                  <div class="progress-bar">
+                    <div class="progress-fill" style="width:${pct}%;background:${s.color};"></div>
+                  </div>
+                  <div style="font-size:11px;color:var(--text-muted);margin-top:5px;">${done}/${total} topics · ${(s.totalHoursSpent||0).toFixed(1)}h studied</div>
+                </div>
+              </div>`;
+          }).join('');
+        }
+
+        // Pending table
+        const allPending = await API.tasks.getAll();
+        const pendingTasks = allPending.tasks.filter(t => t.status !== 'completed').slice(0, 8);
+        const tbodyEl = document.getElementById('pendingTable');
+        if (!pendingTasks.length) {
+          tbodyEl.innerHTML = `<tr><td colspan="5"><div class="empty-state" style="padding:24px;"><h3>No pending tasks 🎉</h3></div></td></tr>`;
+        } else {
+          tbodyEl.innerHTML = pendingTasks.map(t => `
+            <tr>
+              <td><div style="font-weight:500;">${t.title}</div></td>
+              <td>
+                <div class="flex items-center gap-2">
+                  <div class="color-dot" style="background:${t.subjectId?.color || '#6366f1'}"></div>
+                  ${t.subjectId?.name || '—'}
+                </div>
+              </td>
+              <td>
+                <div style="font-size:13px;">${formatDate(t.deadline)}</div>
+                <div style="font-size:11px;color:${getDaysColor(t.deadline)}">${getDaysLeft(t.deadline)}</div>
+              </td>
+              <td><span class="badge badge-${t.priority}">${t.priority}</span></td>
+              <td><span class="badge badge-${t.status === 'in-progress' ? 'inprogress' : t.status}">${t.status}</span></td>
+            </tr>`).join('');
+        }
+
+        // Hours chart (7 days)
+        const labels = [], hoursData = [];
+        for (let i = 6; i >= 0; i--) {
+          const d = new Date();
+          d.setDate(d.getDate() - i);
+          const dateStr = d.toISOString().slice(0,10);
+          labels.push(d.toLocaleDateString('en', { weekday:'short', month:'short', day:'numeric' }));
+          let hrs = 0;
+          subjects.forEach(s => { const e = s.dailyHours?.find(x => x.date === dateStr); if (e) hrs += e.hours; });
+          hoursData.push(+hrs.toFixed(1));
+        }
+
+        if (hoursChart) hoursChart.destroy();
+        const ctx = document.getElementById('hoursChart').getContext('2d');
+        const gradient = ctx.createLinearGradient(0, 0, 0, 240);
+        gradient.addColorStop(0, 'rgba(99,102,241,0.5)');
+        gradient.addColorStop(1, 'rgba(99,102,241,0.03)');
+
+        hoursChart = new Chart(ctx, {
+          type: 'bar',
+          data: {
+            labels,
+            datasets: [{
+              label: 'Hours Studied',
+              data: hoursData,
+              backgroundColor: gradient,
+              borderColor: '#6366f1',
+              borderWidth: 1.5,
+              borderRadius: 7,
+              borderSkipped: false,
+            }]
+          },
+          options: {
+            responsive: true, maintainAspectRatio: false,
+            plugins: {
+              legend: { display: false },
+              tooltip: {
+                backgroundColor: '#1a1a2e',
+                borderColor: 'rgba(99,102,241,0.4)',
+                borderWidth: 1,
+                titleColor: '#e2e8f0',
+                bodyColor: '#94a3b8',
+                padding: 12,
+                callbacks: { label: ctx => ` ${ctx.parsed.y}h studied` }
+              }
+            },
+            scales: {
+              x: { grid: { color: 'rgba(255,255,255,0.04)', drawBorder: false }, ticks: { color: '#8b8baa', font: { size: 11 } } },
+              y: { grid: { color: 'rgba(255,255,255,0.04)', drawBorder: false }, ticks: { color: '#8b8baa', font: { size: 11 } }, beginAtZero: true }
+            }
+          }
+        });
+
+      } catch (err) {
+        showAlert(document.getElementById('topAlert'), err.message);
+      }
+    }
+
+    document.getElementById('generateBtn').addEventListener('click', async () => {
+      const btn = document.getElementById('generateBtn');
+      setLoading(btn, true);
+      try {
+        const data = await API.tasks.generateSchedule();
+        showAlert(document.getElementById('topAlert'), `✨ ${data.message}`, 'success');
+        loadDashboard();
+      } catch (err) {
+        showAlert(document.getElementById('topAlert'), err.message);
+      }
+      setLoading(btn, false);
+    });
+
+    loadDashboard();
+  </script>
+</body>
+</html>

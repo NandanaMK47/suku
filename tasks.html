@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>StudySync — Tasks</title>
+  <link rel="stylesheet" href="/css/main.css">
+</head>
+<body>
+  <div id="sidebarMount"></div>
+  <div class="app-layout">
+    <div class="main-content">
+
+      <div class="flex items-center justify-between flex-wrap gap-3 mb-6" style="margin-top:8px;">
+        <div>
+          <h1>Tasks</h1>
+          <p class="text-muted">Manage your assignments and study tasks</p>
+        </div>
+        <div class="flex gap-3">
+          <button class="btn btn-secondary btn-sm" id="generateBtn">⚡ Generate Schedule</button>
+          <button class="btn btn-primary btn-sm" id="addTaskBtn">+ Add Task</button>
+        </div>
+      </div>
+
+      <div id="topAlert"></div>
+
+      <!-- Stats Row -->
+      <div class="stats-grid" style="grid-template-columns:repeat(auto-fit,minmax(140px,1fr));margin-bottom:20px;">
+        <div class="stat-card">
+          <div class="stat-value" id="stAll">—</div>
+          <div class="stat-label">All Tasks</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-value" style="color:var(--amber);" id="stPending">—</div>
+          <div class="stat-label">Pending</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-value" style="color:var(--emerald);" id="stCompleted">—</div>
+          <div class="stat-label">Completed</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-value" style="color:var(--rose);" id="stOverdue">—</div>
+          <div class="stat-label">Overdue</div>
+        </div>
+      </div>
+
+      <!-- Filter Tabs -->
+      <div class="filter-tabs">
+        <button class="filter-tab active" data-filter="all">All</button>
+        <button class="filter-tab" data-filter="pending">⏳ Pending</button>
+        <button class="filter-tab" data-filter="in-progress">🔄 In Progress</button>
+        <button class="filter-tab" data-filter="completed">✅ Completed</button>
+        <button class="filter-tab" data-filter="overdue">🔥 Overdue</button>
+      </div>
+
+      <!-- Tasks Table -->
+      <div class="card" style="padding:0;overflow:hidden;">
+        <div class="table-wrapper">
+          <table>
+            <thead>
+              <tr>
+                <th style="padding-left:20px;">Task</th>
+                <th>Subject</th>
+                <th>Deadline</th>
+                <th>Priority</th>
+                <th>Difficulty</th>
+                <th>Hours</th>
+                <th>Status</th>
+                <th style="text-align:right;padding-right:20px;">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="tasksBody">
+              <tr>
+                <td colspan="8">
+                  <div class="empty-state"><div class="empty-icon">✅</div><h3>No tasks yet</h3><p>Click "+ Add Task" to create your first task</p></div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ── ADD / EDIT TASK MODAL ── -->
+  <div class="modal-overlay" id="taskModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 class="modal-title" id="modalTitle">Add New Task</h2>
+        <button class="modal-close" id="closeModal">✕</button>
+      </div>
+
+      <div id="modalAlert"></div>
+
+      <div class="form-group">
+        <label>Task Title *</label>
+        <input type="text" id="fTitle" placeholder="e.g. Complete Chapter 5 revision">
+      </div>
+
+      <div class="form-group">
+        <label>Description</label>
+        <textarea id="fDesc" rows="2" placeholder="Optional notes or details..."></textarea>
+      </div>
+
+      <div class="form-group">
+        <label>Subject</label>
+        <select id="fSubject">
+          <option value="">— No Subject —</option>
+        </select>
+      </div>
+
+      <div class="grid-2" style="gap:16px;">
+        <div class="form-group">
+          <label>Deadline *</label>
+          <input type="datetime-local" id="fDeadline">
+        </div>
+        <div class="form-group">
+          <label>Estimated Hours</label>
+          <input type="number" id="fHours" min="0.5" step="0.5" value="2">
+        </div>
+      </div>
+
+      <div class="grid-2" style="gap:16px;">
+        <div class="form-group">
+          <label>Priority</label>
+          <select id="fPriority">
+            <option value="low">🔵 Low</option>
+            <option value="medium" selected>🟡 Medium</option>
+            <option value="high">🟠 High</option>
+            <option value="critical">🔴 Critical</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Difficulty</label>
+          <select id="fDifficulty">
+            <option value="easy">Easy — 45 min sessions</option>
+            <option value="medium" selected>Medium — 60 min sessions</option>
+            <option value="hard">Hard — 90 min sessions</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="form-group" id="statusGroup" style="display:none;">
+        <label>Status</label>
+        <select id="fStatus">
+          <option value="pending">Pending</option>
+          <option value="in-progress">In Progress</option>
+          <option value="completed">Completed</option>
+        </select>
+      </div>
+
+      <div class="flex gap-3 justify-end">
+        <button class="btn btn-secondary" id="cancelModal">Cancel</button>
+        <button class="btn btn-primary" id="saveTaskBtn">Add Task</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/js/api.js"></script>
+  <script src="/js/sidebar.js"></script>
+  <script>
+    if (!requireAuth()) throw '';
+    document.getElementById('sidebarMount').innerHTML = renderSidebar();
+    initSidebar('tasks');
+
+    let tasks = [], subjects = [], editingId = null, currentFilter = 'all';
+
+    async function loadAll() {
+      try {
+        const [tRes, sRes] = await Promise.all([API.tasks.getAll(), API.subjects.getAll()]);
+        tasks    = tRes.tasks;
+        subjects = sRes.subjects;
+        fillSubjectSelect();
+        renderTable();
+        updateStats();
+      } catch (err) {
+        showAlert(document.getElementById('topAlert'), err.message);
+      }
+    }
+
+    function updateStats() {
+      document.getElementById('stAll').textContent       = tasks.length;
+      document.getElementById('stPending').textContent   = tasks.filter(t => t.status === 'pending').length;
+      document.getElementById('stCompleted').textContent = tasks.filter(t => t.status === 'completed').length;
+      document.getElementById('stOverdue').textContent   = tasks.filter(t => t.status === 'overdue').length;
+    }
+
+    function fillSubjectSelect() {
+      const sel = document.getElementById('fSubject');
+      sel.innerHTML = '<option value="">— No Subject —</option>' +
+        subjects.map(s => `<option value="${s._id}">${s.name}</option>`).join('');
+    }
+
+    function renderTable() {
+      const filtered = currentFilter === 'all' ? tasks
+        : tasks.filter(t => t.status === currentFilter);
+      const tbody = document.getElementById('tasksBody');
+
+      if (!filtered.length) {
+        tbody.innerHTML = `<tr><td colspan="8"><div class="empty-state"><div class="empty-icon">✅</div><h3>No ${currentFilter === 'all' ? '' : currentFilter} tasks</h3></div></td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(t => {
+        const statusKey = t.status === 'in-progress' ? 'inprogress' : t.status;
+        const isOverdue = new Date(t.deadline) < new Date() && t.status !== 'completed';
+        return `
+          <tr>
+            <td style="padding-left:20px;">
+              <div style="font-weight:500;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${t.title}</div>
+              ${t.description ? `<div style="font-size:11px;color:var(--text-muted);margin-top:2px;">${t.description.slice(0,50)}${t.description.length>50?'...':''}</div>` : ''}
+            </td>
+            <td>
+              <div class="flex items-center gap-2">
+                <div class="color-dot" style="background:${t.subjectId?.color || '#6366f1'}"></div>
+                <span style="font-size:13px;">${t.subjectId?.name || '—'}</span>
+              </div>
+            </td>
+            <td>
+              <div style="font-size:13px;">${formatDateShort(t.deadline)}</div>
+              <div style="font-size:11px;color:${getDaysColor(t.deadline)};margin-top:1px;">${getDaysLeft(t.deadline)}</div>
+            </td>
+            <td><span class="badge badge-${t.priority}">${t.priority}</span></td>
+            <td><span class="badge badge-${t.difficulty}">${t.difficulty}</span></td>
+            <td><span style="font-size:13px;color:var(--text-secondary);">${t.actualHours||0}/${t.estimatedHours}h</span></td>
+            <td><span class="badge badge-${statusKey}">${t.status}</span></td>
+            <td style="text-align:right;padding-right:16px;">
+              <div class="flex gap-2 justify-end">
+                <button class="btn-icon" onclick="editTask('${t._id}')" title="Edit">✏️</button>
+                <button class="btn-icon" onclick="toggleComplete('${t._id}','${t.status}')" title="${t.status==='completed'?'Reopen':'Mark complete'}">${t.status==='completed'?'↩️':'✅'}</button>
+                <button class="btn-icon" onclick="deleteTask('${t._id}')" title="Delete">🗑️</button>
+              </div>
+            </td>
+          </tr>`;
+      }).join('');
+    }
+
+    function openModal(task = null) {
+      editingId = task?._id || null;
+      document.getElementById('modalTitle').textContent    = task ? 'Edit Task' : 'Add New Task';
+      document.getElementById('saveTaskBtn').textContent   = task ? 'Save Changes' : 'Add Task';
+      document.getElementById('fTitle').value     = task?.title || '';
+      document.getElementById('fDesc').value      = task?.description || '';
+      document.getElementById('fSubject').value   = task?.subjectId?._id || task?.subjectId || '';
+      document.getElementById('fDeadline').value  = task ? new Date(task.deadline).toISOString().slice(0,16) : '';
+      document.getElementById('fHours').value     = task?.estimatedHours || 2;
+      document.getElementById('fPriority').value  = task?.priority || 'medium';
+      document.getElementById('fDifficulty').value = task?.difficulty || 'medium';
+      document.getElementById('fStatus').value    = task?.status || 'pending';
+      document.getElementById('statusGroup').style.display = task ? 'block' : 'none';
+      document.getElementById('modalAlert').innerHTML = '';
+      document.getElementById('taskModal').classList.add('open');
+      setTimeout(() => document.getElementById('fTitle').focus(), 100);
+    }
+
+    function closeModal() {
+      document.getElementById('taskModal').classList.remove('open');
+      editingId = null;
+    }
+
+    function editTask(id) { openModal(tasks.find(t => t._id === id)); }
+
+    async function toggleComplete(id, status) {
+      try {
+        const newStatus = status === 'completed' ? 'pending' : 'completed';
+        await API.tasks.update(id, { status: newStatus, ...(newStatus==='completed'?{completedAt:new Date()}:{}) });
+        await loadAll();
+        showAlert(document.getElementById('topAlert'), newStatus === 'completed' ? '✅ Task marked as completed!' : '↩️ Task reopened.', 'success');
+      } catch (err) {
+        showAlert(document.getElementById('topAlert'), err.message);
+      }
+    }
+
+    async function deleteTask(id) {
+      if (!confirm('Delete this task? This cannot be undone.')) return;
+      try {
+        await API.tasks.delete(id);
+        await loadAll();
+        showAlert(document.getElementById('topAlert'), 'Task deleted.', 'info');
+      } catch (err) {
+        showAlert(document.getElementById('topAlert'), err.message);
+      }
+    }
+
+    document.getElementById('addTaskBtn').addEventListener('click', () => openModal());
+    document.getElementById('closeModal').addEventListener('click', closeModal);
+    document.getElementById('cancelModal').addEventListener('click', closeModal);
+    document.getElementById('taskModal').addEventListener('click', e => { if (e.target.id === 'taskModal') closeModal(); });
+
+    document.getElementById('saveTaskBtn').addEventListener('click', async () => {
+      const btn     = document.getElementById('saveTaskBtn');
+      const alertEl = document.getElementById('modalAlert');
+      const title   = document.getElementById('fTitle').value.trim();
+      const deadline = document.getElementById('fDeadline').value;
+
+      if (!title)    return showAlert(alertEl, 'Task title is required');
+      if (!deadline) return showAlert(alertEl, 'Deadline is required');
+
+      const body = {
+        title,
+        description: document.getElementById('fDesc').value.trim(),
+        subjectId:   document.getElementById('fSubject').value || undefined,
+        deadline,
+        priority:       document.getElementById('fPriority').value,
+        difficulty:     document.getElementById('fDifficulty').value,
+        estimatedHours: parseFloat(document.getElementById('fHours').value) || 2,
+        ...(editingId ? { status: document.getElementById('fStatus').value } : {})
+      };
+
+      setLoading(btn, true);
+      try {
+        if (editingId) await API.tasks.update(editingId, body);
+        else           await API.tasks.create(body);
+        closeModal();
+        await loadAll();
+        showAlert(document.getElementById('topAlert'), editingId ? '✏️ Task updated!' : '✅ Task created!', 'success');
+      } catch (err) {
+        showAlert(alertEl, err.message);
+      }
+      setLoading(btn, false);
+    });
+
+    document.querySelectorAll('.filter-tab').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.filter-tab').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        currentFilter = btn.dataset.filter;
+        renderTable();
+      });
+    });
+
+    document.getElementById('generateBtn').addEventListener('click', async () => {
+      const btn = document.getElementById('generateBtn');
+      setLoading(btn, true);
+      try {
+        const data = await API.tasks.generateSchedule();
+        showAlert(document.getElementById('topAlert'), `✨ ${data.message}`, 'success');
+      } catch (err) {
+        showAlert(document.getElementById('topAlert'), err.message);
+      }
+      setLoading(btn, false);
+    });
+
+    loadAll();
+  </script>
+</body>
+</html>

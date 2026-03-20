@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>StudySync — Verify Email</title>
+  <link rel="stylesheet" href="/css/main.css">
+</head>
+<body class="auth-page">
+  <div class="auth-card" style="text-align:center;">
+    <div id="content" style="padding:16px 0;">
+      <div class="spinner" style="width:44px;height:44px;border-width:3px;margin:0 auto 20px;"></div>
+      <h2 style="font-family:'DM Sans',sans-serif;font-weight:600;color:var(--text-secondary);">Verifying your email...</h2>
+    </div>
+  </div>
+
+  <script src="/js/api.js"></script>
+  <script>
+    const token = new URLSearchParams(window.location.search).get('token');
+    const content = document.getElementById('content');
+
+    async function verify() {
+      if (!token) {
+        content.innerHTML = `
+          <div style="font-size:56px;margin-bottom:16px;">❌</div>
+          <h2 style="color:var(--rose);font-family:'DM Sans',sans-serif;font-weight:700;margin-bottom:8px;">Invalid Link</h2>
+          <p style="color:var(--text-secondary);font-size:14px;margin-bottom:24px;">This verification link is invalid.</p>
+          <a href="/index.html" class="btn btn-primary">Go to Login</a>`;
+        return;
+      }
+
+      try {
+        await API.auth.verifyEmail(token);
+        content.innerHTML = `
+          <div style="font-size:56px;margin-bottom:16px;animation:popIn 0.4s ease;">✅</div>
+          <h2 style="color:var(--emerald);font-family:'DM Sans',sans-serif;font-weight:700;margin-bottom:8px;">Email Verified!</h2>
+          <p style="color:var(--text-secondary);font-size:14px;margin-bottom:8px;">Your account is now active. Redirecting to login...</p>
+          <style>@keyframes popIn{from{transform:scale(0)}to{transform:scale(1)}}</style>`;
+        setTimeout(() => window.location.href = '/index.html?verified=true', 2000);
+      } catch (err) {
+        content.innerHTML = `
+          <div style="font-size:56px;margin-bottom:16px;">⚠️</div>
+          <h2 style="color:var(--amber);font-family:'DM Sans',sans-serif;font-weight:700;margin-bottom:8px;">Verification Failed</h2>
+          <p style="color:var(--text-secondary);font-size:14px;margin-bottom:24px;">${err.message}</p>
+          <a href="/index.html" class="btn btn-primary">Go to Login</a>`;
+      }
+    }
+
+    verify();
+  </script>
+</body>
+</html>

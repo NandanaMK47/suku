@@ -1,0 +1,215 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>StudySync — Schedule</title>
+  <link rel="stylesheet" href="/css/main.css">
+</head>
+<body>
+  <div id="sidebarMount"></div>
+  <div class="app-layout">
+    <div class="main-content">
+
+      <div class="flex items-center justify-between flex-wrap gap-3 mb-6" style="margin-top:8px;">
+        <div>
+          <h1>Smart Schedule</h1>
+          <p class="text-muted">AI-generated sessions based on priority, deadline &amp; difficulty</p>
+        </div>
+        <button class="btn btn-primary btn-sm" id="genBtn">⚡ Regenerate Schedule</button>
+      </div>
+
+      <div id="topAlert"></div>
+
+      <!-- Algorithm Info Cards -->
+      <div class="grid-3" style="gap:14px;margin-bottom:24px;">
+        <div class="card" style="padding:18px;text-align:center;">
+          <div style="font-size:28px;margin-bottom:8px;">🔥</div>
+          <div style="font-weight:600;font-size:13px;margin-bottom:4px;">Priority × Difficulty</div>
+          <div style="font-size:12px;color:var(--text-secondary);">Critical tasks with hard difficulty score highest</div>
+        </div>
+        <div class="card" style="padding:18px;text-align:center;">
+          <div style="font-size:28px;margin-bottom:8px;">⏰</div>
+          <div style="font-weight:600;font-size:13px;margin-bottom:4px;">Deadline Urgency</div>
+          <div style="font-size:12px;color:var(--text-secondary);">Closer deadlines get more urgent scheduling</div>
+        </div>
+        <div class="card" style="padding:18px;text-align:center;">
+          <div style="font-size:28px;margin-bottom:8px;">☕</div>
+          <div style="font-weight:600;font-size:13px;margin-bottom:4px;">Smart Breaks</div>
+          <div style="font-size:12px;color:var(--text-secondary);">Easy: 45+10min · Medium: 60+15min · Hard: 90+15min</div>
+        </div>
+      </div>
+
+      <!-- Weekly Calendar View -->
+      <div class="card" style="margin-bottom:24px;">
+        <div class="card-header">
+          <div class="card-title">📅 7-Day Schedule</div>
+          <div id="weekRange" style="font-size:13px;color:var(--text-secondary);"></div>
+        </div>
+        <div id="weekGrid" style="display:grid;grid-template-columns:repeat(7,1fr);gap:8px;overflow-x:auto;min-width:0;">
+          <!-- Populated by JS -->
+        </div>
+      </div>
+
+      <!-- Sessions Table -->
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">⏱ All Scheduled Sessions</div>
+          <div id="sessionCount" style="font-size:13px;color:var(--text-secondary);"></div>
+        </div>
+        <div class="table-wrapper">
+          <table>
+            <thead>
+              <tr>
+                <th>Task</th>
+                <th>Subject</th>
+                <th>Date</th>
+                <th>Time</th>
+                <th>Duration</th>
+                <th>Response</th>
+              </tr>
+            </thead>
+            <tbody id="sessionsBody">
+              <tr>
+                <td colspan="6">
+                  <div class="empty-state">
+                    <div class="empty-icon">📅</div>
+                    <h3>No sessions scheduled</h3>
+                    <p>Click "⚡ Regenerate Schedule" to create your smart study plan</p>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <script src="/js/api.js"></script>
+  <script src="/js/sidebar.js"></script>
+  <script>
+    if (!requireAuth()) throw '';
+    document.getElementById('sidebarMount').innerHTML = renderSidebar();
+    initSidebar('schedule');
+
+    async function loadSchedule() {
+      try {
+        const { tasks } = await API.tasks.getAll();
+        renderSchedule(tasks);
+      } catch (err) {
+        showAlert(document.getElementById('topAlert'), err.message);
+      }
+    }
+
+    function renderSchedule(tasks) {
+      const allSessions = [];
+      tasks.forEach(task => {
+        (task.scheduledSessions || []).forEach((s, idx) => {
+          allSessions.push({ ...s, taskTitle: task.title, taskId: task._id, sessionIdx: idx, subjectColor: task.subjectId?.color || '#6366f1', subjectName: task.subjectId?.name || 'General' });
+        });
+      });
+
+      // Week grid
+      const today = new Date();
+      const days  = [];
+      for (let i = 0; i < 7; i++) {
+        const d = new Date(today);
+        d.setDate(today.getDate() + i);
+        days.push(d);
+      }
+
+      const startStr = days[0].toLocaleDateString('en-US', { month:'short', day:'numeric' });
+      const endStr   = days[6].toLocaleDateString('en-US', { month:'short', day:'numeric', year:'numeric' });
+      document.getElementById('weekRange').textContent = `${startStr} – ${endStr}`;
+
+      const weekGrid = document.getElementById('weekGrid');
+      weekGrid.innerHTML = days.map(day => {
+        const dateStr = day.toISOString().slice(0,10);
+        const isToday = dateStr === today.toISOString().slice(0,10);
+        const daySessions = allSessions.filter(s => new Date(s.date).toISOString().slice(0,10) === dateStr);
+
+        return `
+          <div style="min-height:130px;">
+            <div style="text-align:center;padding-bottom:8px;margin-bottom:8px;border-bottom:1px solid var(--border);">
+              <div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:${isToday?'var(--accent-bright)':'var(--text-muted)'};">
+                ${day.toLocaleDateString('en', { weekday:'short' })}
+              </div>
+              <div style="font-size:22px;font-weight:700;font-family:'Playfair Display',serif;color:${isToday?'var(--accent-bright)':'var(--text-primary)'};margin-top:2px;">
+                ${day.getDate()}
+              </div>
+              ${isToday ? '<div style="width:6px;height:6px;border-radius:50%;background:var(--accent);margin:4px auto 0;"></div>' : ''}
+            </div>
+
+            ${daySessions.length === 0
+              ? `<div style="text-align:center;font-size:11px;color:var(--text-muted);padding:8px 0;">—</div>`
+              : daySessions.map(s => {
+                  const responseColor = s.userResponse === 'completed' ? 'var(--emerald)' : s.userResponse === 'partial' ? 'var(--amber)' : s.userResponse === 'skipped' ? 'var(--rose)' : s.subjectColor;
+                  return `
+                    <div style="background:${s.subjectColor}18;border-left:2.5px solid ${s.subjectColor};border-radius:5px;padding:6px 8px;margin-bottom:5px;font-size:11px;">
+                      <div style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text-primary);">${s.taskTitle}</div>
+                      <div style="color:var(--text-secondary);margin-top:2px;">${s.startTime}–${s.endTime}</div>
+                      ${s.userResponse ? `<div style="color:${responseColor};margin-top:2px;font-weight:600;">● ${s.userResponse}</div>` : ''}
+                    </div>`;
+                }).join('')}
+          </div>`;
+      }).join('');
+
+      // Sessions table
+      const tbody = document.getElementById('sessionsBody');
+      document.getElementById('sessionCount').textContent = allSessions.length + ' sessions';
+
+      if (!allSessions.length) {
+        tbody.innerHTML = `<tr><td colspan="6"><div class="empty-state"><div class="empty-icon">📅</div><h3>No sessions scheduled yet</h3><p>Click "Regenerate Schedule" to create your study plan</p></div></td></tr>`;
+        return;
+      }
+
+      const sorted = [...allSessions].sort((a,b) => new Date(a.date) - new Date(b.date));
+      tbody.innerHTML = sorted.map(s => {
+        const responseMap = { completed: 'badge-completed', partial: 'badge-inprogress', skipped: 'badge-overdue' };
+        const isPast = new Date(s.date) < new Date();
+        return `
+          <tr>
+            <td style="font-weight:500;max-width:200px;">
+              <div style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${s.taskTitle}</div>
+            </td>
+            <td>
+              <div class="flex items-center gap-2">
+                <div class="color-dot" style="background:${s.subjectColor}"></div>
+                <span style="font-size:13px;">${s.subjectName}</span>
+              </div>
+            </td>
+            <td>
+              <div style="font-size:13px;">${formatDate(s.date)}</div>
+              ${isPast ? '<div style="font-size:11px;color:var(--text-muted);">Past</div>' : '<div style="font-size:11px;color:var(--emerald);">Upcoming</div>'}
+            </td>
+            <td style="font-size:13px;">${formatTime(s.startTime)} – ${formatTime(s.endTime)}</td>
+            <td style="font-size:13px;color:var(--text-secondary);">${s.duration} min</td>
+            <td>
+              ${s.userResponse
+                ? `<span class="badge ${responseMap[s.userResponse] || 'badge-pending'}">${s.userResponse}</span>`
+                : `<span class="badge badge-pending">${s.emailSent ? 'Email sent' : 'Scheduled'}</span>`}
+            </td>
+          </tr>`;
+      }).join('');
+    }
+
+    document.getElementById('genBtn').addEventListener('click', async () => {
+      const btn = document.getElementById('genBtn');
+      setLoading(btn, true);
+      try {
+        const data = await API.tasks.generateSchedule();
+        showAlert(document.getElementById('topAlert'), `✨ ${data.message}`, 'success');
+        await loadSchedule();
+      } catch (err) {
+        showAlert(document.getElementById('topAlert'), err.message);
+      }
+      setLoading(btn, false);
+    });
+
+    loadSchedule();
+  </script>
+</body>
+</html>

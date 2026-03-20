@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>StudySync — Create Account</title>
+  <style>
+    body { font-family: sans-serif; background: #0f172a; color: white; display: flex; justify-content: center; padding-top: 50px; }
+    .card { background: #1e293b; padding: 30px; border-radius: 12px; width: 350px; box-shadow: 0 10px 25px rgba(0,0,0,0.3); }
+    input { width: 100%; padding: 10px; margin: 10px 0; border-radius: 6px; border: 1px solid #334155; background: #0f172a; color: white; box-sizing: border-box; }
+    button { width: 100%; padding: 12px; background: #6366f1; border: none; color: white; border-radius: 6px; cursor: pointer; font-weight: bold; margin-top: 10px; }
+    button:disabled { background: #475569; }
+    .step { display: none; }
+    .step.active { display: block; }
+    .error { color: #fb7185; font-size: 13px; margin-top: 10px; }
+  </style>
+</head>
+<body>
+
+  <div class="card">
+    <div id="alertBox" class="error"></div>
+
+    <div id="step1" class="step active">
+      <h2>Create Account</h2>
+      <input type="text" id="name" placeholder="Full Name">
+      <input type="email" id="email" placeholder="Email Address">
+      <button id="sendBtn">Send Verification Code</button>
+    </div>
+
+    <div id="step2" class="step">
+      <h2>Verify OTP</h2>
+      <p>Enter the 6-digit code sent to your email.</p>
+      <input type="text" id="otp" placeholder="Enter OTP">
+      <button id="verifyBtn">Verify Code</button>
+    </div>
+
+    <div id="step3" class="step">
+      <h2>Set Password</h2>
+      <input type="password" id="pass" placeholder="New Password">
+      <button id="doneBtn">Finish Signup</button>
+    </div>
+  </div>
+
+  <script>
+    // --- YOUR API LOGIC ---
+    const API = (() => {
+      const BASE = 'http://localhost:5000/api';
+      const getToken = () => localStorage.getItem('ss_token');
+      const setAuth = (token, user) => { 
+        localStorage.setItem('ss_token', token); 
+        localStorage.setItem('ss_user', JSON.stringify(user)); 
+      };
+      const isLoggedIn = () => !!getToken();
+
+      async function request(path, options = {}) {
+        const token = getToken();
+        const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) };
+        if (token) headers['Authorization'] = `Bearer ${token}`; // FIXED BACKTICKS
+
+        const res = await fetch(BASE + path, { ...options, headers });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Request failed');
+        return data;
+      }
+
+      const auth = {
+        sendOtp: (b) => request('/auth/signup-otp', { method:'POST', body:JSON.stringify(b) }),
+        verifyOtp: (b) => request('/auth/signup-verify', { method:'POST', body:JSON.stringify(b) }),
+        setPassword: (b) => request('/auth/signup-finish', { method:'POST', body:JSON.stringify(b) })
+      };
+      return { setAuth, isLoggedIn, auth, getToken };
+    })();
+
+    // --- UI LOGIC ---
+    function showStep(n) {
+      document.querySelectorAll('.step').forEach(s => s.classList.remove('active'));
+      document.getElementById('step' + n).classList.add('active');
+    }
+
+    document.getElementById('sendBtn').onclick = async () => {
+      const name = document.getElementById('name').value;
+      const email = document.getElementById('email').value;
+      try {
+        await API.auth.sendOtp({ name, email });
+        showStep(2);
+      } catch (err) { alert(err.message); }
+    };
+
+    document.getElementById('verifyBtn').onclick = async () => {
+      const email = document.getElementById('email').value;
+      const otp = document.getElementById('otp').value;
+      try {
+        const data = await API.auth.verifyOtp({ email, otp });
+        localStorage.setItem('ss_temp_token', data.tempToken);
+        showStep(3);
+      } catch (err) { alert(err.message); }
+    };
+
+    document.getElementById('doneBtn').onclick = async () => {
+      const password = document.getElementById('pass').value;
+      const tempToken = localStorage.getItem('ss_temp_token');
+      try {
+        const data = await API.auth.setPassword({ tempToken, password });
+        localStorage.removeItem('ss_temp_token');
+        API.setAuth(data.token, data.user);
+        alert("Signup Successful!");
+        window.location.href = '/dashboard.html';
+      } catch (err) { alert(err.message); }
+    };
+  </script>
+</body>
+</html>
